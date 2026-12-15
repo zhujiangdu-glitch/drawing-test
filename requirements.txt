@@ -1,0 +1,9 @@
+pymupdf==2.2
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
+scipy==1.18.1
+rapidocr-onnxruntime==1.2.3
+fastapi
+uvicorn
+python-multipart
+rapidocr>=3.10    # text recognition (PP-OCRv5/v6 ONNX models, downloaded on first use)

@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>机械工程图视图拆分</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--line:#dde2ea;--pri:#2563eb;--pri2:#1d4ed8;--muted:#6b7280;--ok:#16a34a;--warn:#d97706;--bad:#dc2626}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;background:var(--bg);color:#1f2937;font-size:14px}
+header{background:#1e293b;color:#fff;padding:12px 20px;display:flex;align-items:center;gap:16px}
+header h1{font-size:18px;margin:0;font-weight:600}
+header .sub{color:#cbd5e1;font-size:12px}
+.layout{display:grid;grid-template-columns:280px 1fr;gap:14px;padding:14px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+#drop{border:2px dashed #94a3b8;border-radius:8px;padding:22px 10px;text-align:center;color:var(--muted);cursor:pointer;transition:.15s;background:#f8fafc}
+#drop.over{border-color:var(--pri);background:#eff6ff;color:var(--pri)}
+#drop b{color:#111827}
+button{background:var(--pri);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:13px}
+button:hover{background:var(--pri2)}
+button.ghost{background:#fff;color:#374151;border:1px solid var(--line)}
+button.ghost:hover{background:#f3f4f6}
+.hist{list-style:none;margin:0;padding:0;max-height:60vh;overflow:auto}
+.hist li{padding:8px;border-radius:6px;cursor:pointer;border:1px solid transparent;margin-bottom:4px}
+.hist li:hover{background:#f1f5f9}
+.hist li.active{background:#eff6ff;border-color:#bfdbfe}
+.hist .name{font-weight:500;word-break:break-all}
+.hist .meta{font-size:12px;color:var(--muted);margin-top:2px}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;margin-right:4px}
+.b-done{background:#dcfce7;color:#166534}.b-running{background:#dbeafe;color:#1e40af}.b-queued{background:#f3f4f6;color:#374151}.b-failed{background:#fee2e2;color:#991b1b}
+.progress{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;margin:8px 0}
+.progress>div{height:100%;background:var(--pri);width:0;transition:width .3s}
+.timeline{display:flex;gap:6px;overflow-x:auto;padding:4px 2px 8px}
+.step{flex:0 0 auto;min-width:118px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;cursor:pointer;background:#fff;position:relative}
+.step:hover{border-color:#93c5fd}
+.step.active{border-color:var(--pri);box-shadow:0 0 0 2px #bfdbfe}
+.step.running{border-color:#60a5fa;background:#eff6ff}
+.step.failed{border-color:var(--bad)}
+.step .n{font-size:11px;color:var(--muted)}
+.step .t{font-weight:600;font-size:13px;margin:2px 0}
+.step .d{font-size:11px;color:var(--muted)}
+.step .pg{position:absolute;right:6px;top:5px;font-size:10px;background:#e0e7ff;color:#3730a3;border-radius:8px;padding:0 5px}
+.cols{display:grid;grid-template-columns:1fr 340px;gap:12px}
+.imgs{display:flex;flex-wrap:wrap;gap:10px}
+.imgs figure{margin:0;flex:1 1 420px;max-width:100%}
+.imgs img,.crop img{max-width:100%;border:1px solid var(--line);background:#fff;cursor:zoom-in}
+figcaption{font-size:12px;color:var(--muted);margin-top:4px}
+table.kv{width:100%;border-collapse:collapse;font-size:12px}
+table.kv td{border-bottom:1px solid #eef1f5;padding:3px 4px;vertical-align:top;word-break:break-all}
+table.kv td:first-child{color:var(--muted);width:42%}
+pre{background:#0f172a;color:#e2e8f0;padding:8px;border-radius:6px;font-size:11px;overflow:auto;max-height:300px}
+#overlayWrap{position:relative;display:inline-block;max-width:100%}
+#overlayWrap img{max-width:100%;display:block;border:1px solid var(--line)}
+.vbox{position:absolute;border:2px solid transparent;cursor:pointer}
+.vbox:hover,.vbox.hl{background:rgba(37,99,235,.12);border-color:#2563eb}
+.vbox.hl{background:rgba(37,99,235,.2)}
+.vbox span{position:absolute;left:-2px;top:-20px;background:#2563eb;color:#fff;font-size:11px;padding:0 4px;border-radius:3px;display:none;white-space:nowrap}
+.vbox:hover span,.vbox.hl span{display:block}
+.views{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:12px}
+.view{border:1px solid var(--line);border-radius:8px;padding:10px;background:#fff}
+.view.hl{border-color:var(--pri);box-shadow:0 0 0 2px #bfdbfe}
+.view h3{margin:0 0 6px;font-size:14px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.crops2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.crop .lbl{font-size:12px;color:var(--muted);margin-bottom:3px}
+.crop img{width:100%;max-height:320px;object-fit:contain}
+.flag{background:#fef3c7;color:#92400e;border-radius:4px;padding:0 5px;font-size:11px}
+.flag.bad{background:#fee2e2;color:#991b1b}
+.muted{color:var(--muted)}
+.tabs{display:flex;gap:4px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.tabs div{padding:6px 12px;cursor:pointer;border-bottom:2px solid transparent}
+.tabs div.on{border-color:var(--pri);color:var(--pri);font-weight:600}
+#lightbox{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:50;cursor:zoom-out}
+#lightbox img{max-width:97vw;max-height:97vh;background:#fff}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.err{color:var(--bad);white-space:pre-wrap}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><h1>机械工程图视图拆分</h1><span class="sub">上传 PDF / JPG / PNG 图纸，自动拆分各视图并记录每一步中间结果</span><span id="svc" class="sub" style="margin-left:auto"></span></header>
+<div class="layout">
+  <aside>
+    <div class="card">
+      <h2>上传图纸</h2>
+      <div id="drop"><b>拖拽图纸到这里</b><br>或点击选择文件<br><span style="font-size:12px">支持 PDF / JPG / PNG</span></div>
+      <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
+      <div class="row" style="margin-top:8px"><label class="muted"><input type="checkbox" id="optText" checked> 启用文字识别阶段（若已接入）</label></div>
+      <div id="uploadMsg" class="muted" style="margin-top:6px"></div>
+    </div>
+    <div class="card">
+      <h2>历史任务 <button class="ghost" onclick="loadHistory()">刷新</button></h2>
+      <ul class="hist" id="hist"><li class="muted">暂无任务</li></ul>
+    </div>
+  </aside>
+  <main>
+    <div class="card" id="jobCard" style="display:none">
+      <h2><span id="jobTitle">任务</span><span class="row"><a id="dlJson" style="display:none"><button>下载 JSON</button></a><a id="dlInput"><button class="ghost">原文件</button></a></span></h2>
+      <div id="jobMeta" class="muted"></div>
+      <div class="progress"><div id="bar"></div></div>
+      <div id="jobMsg"></div>
+      <div class="timeline" id="timeline"></div>
+    </div>
+    <div class="card" id="stepCard" style="display:none">
+      <h2><span id="stepTitle">步骤</span><span class="row"><button class="ghost" onclick="navStep(-1)">← 上一步</button><button class="ghost" onclick="navStep(1)">下一步 →</button></span></h2>
+      <div id="stepDesc" class="muted" style="margin-bottom:8px"></div>
+      <div class="cols">
+        <div class="imgs" id="stepImgs"></div>
+        <div id="stepInfo"></div>
+      </div>
+    </div>
+    <div class="card" id="resultCard" style="display:none">
+      <h2>解析结果</h2>
+      <div class="tabs" id="pageTabs"></div>
+      <div class="row" style="margin-bottom:6px"><span class="muted">最终叠加图（鼠标悬停或点击框可选中视图）</span>
+        <label class="muted"><input type="checkbox" id="showGeom"> 显示几何框</label></div>
+      <div id="overlayWrap"></div>
+      <h2 style="margin-top:14px">各视图 <span class="muted" id="viewCount" style="font-weight:normal"></span></h2>
+      <div class="views" id="views"></div>
+    </div>
+    <div class="card" id="textCard">
+      <h2>文字识别（技术要求 / 标题栏 / 明细栏 / 变更栏）</h2>
+      <div id="textPanel" class="muted">文字识别模块尚未接入。接入后，这里会显示非绘图区文字的识别结果，相关步骤也会出现在上方的步骤时间线中。</div>
+    </div>
+    <div class="card" id="welcome"><h2>使用说明</h2>
+      <p>1. 在左侧上传或拖入一张图纸（PDF / JPG / PNG），上传后自动开始解析。</p>
+      <p>2. 解析过程中，步骤时间线会实时更新；点击任意步骤可查看该步骤的中间图像、参数和统计信息。</p>
+      <p>3. 解析完成后显示最终叠加图和每个视图的裁剪图（原图裁剪 / 干净版）、名称、置信度和冲突标记，并可下载 JSON。</p>
+      <p class="muted">每个任务的所有中间结果保存在服务器的 jobs/&lt;任务编号&gt;/ 目录下。</p>
+    </div>
+  </main>
+</div>
+<div id="lightbox" onclick="this.style.display='none'"><img id="lbimg"></div>
+<script>
+const $ = s => document.querySelector(s);
+const STATUS = {queued:"排队中", running:"解析中", done:"完成", failed:"失败"};
+let curJob = null, curStatus = null, curStep = -1, pollTimer = null, result = null, curPage = 0, hlView = null;
+
+function esc(s){return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function fileUrl(p){return "/api/jobs/" + curJob + "/files/" + p.split("/").map(encodeURIComponent).join("/");}
+function badge(st){return '<span class="badge b-' + st + '">' + (STATUS[st]||st) + '</span>';}
+function fmtTime(s){ if(!s) return ""; const d=new Date(s); return d.toLocaleString("zh-CN",{hour12:false}); }
+function zoom(src){ $("#lbimg").src = src; $("#lightbox").style.display = "flex"; }
+
+// ---------------- upload
+const drop = $("#drop"), fileInput = $("#file");
+drop.onclick = () => fileInput.click();
+fileInput.onchange = () => { if(fileInput.files[0]) upload(fileInput.files[0]); fileInput.value=""; };
+["dragenter","dragover"].forEach(e => drop.addEventListener(e, ev => {ev.preventDefault(); drop.classList.add("over");}));
+["dragleave","drop"].forEach(e => drop.addEventListener(e, ev => {ev.preventDefault(); drop.classList.remove("over");}));
+drop.addEventListener("drop", ev => { const f = ev.dataTransfer.files[0]; if(f) upload(f); });
+
+async function upload(f){
+  const ext = f.name.toLowerCase().split(".").pop();
+  if(!["pdf","jpg","jpeg","png"].includes(ext)){ $("#uploadMsg").innerHTML = '<span class="err">仅支持 PDF / JPG / PNG</span>'; return; }
+  $("#uploadMsg").textContent = "正在上传 " + f.name + " …";
+  const fd = new FormData(); fd.append("file", f);
+  try{
+    const r = await fetch("/api/jobs?text=" + $("#optText").checked, {method:"POST", body:fd});
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.detail || r.statusText);
+    $("#uploadMsg").textContent = "已上传 " + f.name + "，开始解析";
+    location.hash = j.job_id;
+    openJob(j.job_id);
+    loadHistory();
+  }catch(e){ $("#uploadMsg").innerHTML = '<span class="err">上传失败：' + esc(e.message) + '</span>'; }
+}
+
+// ---------------- history
+async function loadHistory(){
+  const list = await (await fetch("/api/jobs")).json();
+  const ul = $("#hist");
+  if(!list.length){ ul.innerHTML = '<li class="muted">暂无任务</li>'; return; }
+  ul.innerHTML = list.map(j => {
+    const s = (j.summary||[]).map(p => p.views + " 个视图" + (p.conflicts ? "，" + p.conflicts + " 个有冲突" : "")).join("；");
+    return '<li data-id="' + j.job_id + '" class="' + (j.job_id===curJob?"active":"") + '"><div class="name">' + esc(j.filename) + '</div>'
+      + '<div class="meta">' + badge(j.status) + ' ' + esc(fmtTime(j.created_at)) + (j.seconds ? " · " + j.seconds + "s" : "") + '</div>'
+      + (s ? '<div class="meta">' + esc(s) + '</div>' : "") + '</li>';
+  }).join("");
+  ul.querySelectorAll("li[data-id]").forEach(li => li.onclick = () => { location.hash = li.dataset.id; openJob(li.dataset.id); });
+}
+
+// ---------------- job
+async function openJob(jid){
+  curJob = jid; curStep = -1; result = null; curPage = 0; hlView = null;
+  $("#welcome").style.display = "none";
+  $("#jobCard").style.display = ""; $("#stepCard").style.display = "none"; $("#resultCard").style.display = "none";
+  renderText(null);
+  clearTimeout(pollTimer);
+  await poll();
+  loadHistory();
+}
+
+async function poll(){
+  if(!curJob) return;
+  const jid = curJob;
+  const r = await fetch("/api/jobs/" + jid);
+  if(jid !== curJob) return;
+  if(!r.ok){ $("#jobMsg").innerHTML = '<span class="err">任务不存在</span>'; return; }
+  const j = await r.json();
+  curStatus = j;
+  renderJob(j);
+  if(j.status === "done" && !result){ await loadResult(); loadHistory(); }
+  if(j.status === "queued" || j.status === "running"){ pollTimer = setTimeout(poll, 800); }
+}
+
+function renderJob(j){
+  $("#jobTitle").textContent = "任务：" + j.filename;
+  const steps = j.steps_detail || [];
+  let meta = badge(j.status) + " 任务编号 " + esc(j.job_id) + " · 创建于 " + esc(fmtTime(j.created_at));
+  if(j.seconds) meta += " · 总耗时 " + j.seconds + "s";
+  if(j.summary) meta += " · " + j.summary.map(p => "第" + p.page + "页(" + p.method + ") " + p.views + " 个视图，" + p.conflicts + " 个有冲突").join("；");
+  $("#jobMeta").innerHTML = meta;
+  const doneN = steps.filter(s => s.status !== "running").length;
+  const pct = j.status === "done" ? 100 : Math.min(95, Math.round(doneN / 13 * 100));
+  $("#bar").style.width = pct + "%";
+  let msg = "";
+  if(j.status === "running" && j.current_step) msg = "正在进行：第 " + j.current_step.index + " 步 " + esc(j.current_step.title) + (j.current_step.page ? "（第 " + j.current_step.page + " 页）" : "");
+  if(j.status === "queued") msg = "排队中…";
+  if(j.status === "failed") msg = '<span class="err">解析失败：' + esc(j.error||"") + '</span>';
+  if(j.status === "done") msg = "解析完成，共记录 " + steps.length + " 个步骤。";
+  $("#jobMsg").innerHTML = msg;
+  $("#dlInput").href = fileUrl(j.input_file);
+  const dl = $("#dlJson");
+  if(j.status === "done"){ dl.style.display = ""; dl.href = "/api/jobs/" + curJob + "/download"; } else dl.style.display = "none";
+  const tl = $("#timeline");
+  const keepScroll = tl.scrollLeft;
+  const multi = steps.some(x => x.page && x.page > 1);
+  tl.innerHTML = steps.map((s, i) => '<div class="step ' + s.status + ' ' + (i===curStep?"active":"") + '" data-i="' + i + '">'
+      + (multi && s.page ? '<span class="pg">P' + s.page + '</span>' : "")
+      + '<div class="n">步骤 ' + String(s.index).padStart(2,"0") + '</div><div class="t">' + esc(s.title) + '</div>'
+      + '<div class="d">' + (s.status==="running" ? "进行中…" : ((s.stage_seconds ?? s.duration_s ?? "") + "s · " + (s.images||[]).length + " 张图")) + '</div></div>').join("")
+    || '<div class="muted">等待第一个步骤…</div>';
+  tl.scrollLeft = keepScroll;
+  tl.querySelectorAll(".step").forEach(el => el.onclick = () => showStep(+el.dataset.i));
+  if(curStep < 0 && steps.length && steps[0].status !== "running") showStep(0);
+  else if(curStep >= 0 && steps[curStep]) renderStep(steps[curStep]);
+}
+
+function navStep(d){
+  const steps = (curStatus && curStatus.steps_detail) || [];
+  const n = curStep + d;
+  if(n >= 0 && n < steps.length) showStep(n);
+}
+function showStep(i){
+  curStep = i;
+  const steps = curStatus.steps_detail || [];
+  document.querySelectorAll(".step").forEach((el, k) => el.classList.toggle("active", k === i));
+  if(steps[i]) renderStep(steps[i]);
+}
+
+function kvTable(obj){
+  const rows = Object.entries(obj || {}).map(([k,v]) => {
+    const val = (v !== null && typeof v === "object") ? '<code>' + esc(JSON.stringify(v)) + '</code>' : esc(v);
+    return '<tr><td>' + esc(k) + '</td><td>' + val + '</td></tr>';
+  });
+  return rows.length ? '<table class="kv">' + rows.join("") + '</table>' : '<div class="muted">无</div>';
+}
+
+function renderStep(s){
+  $("#stepCard").style.display = "";
+  $("#stepTitle").textContent = "步骤 " + String(s.index).padStart(2,"0") + "：" + s.title + (s.page && (curStatus.steps_detail||[]).some(x => x.page > 1) ? "（第 " + s.page + " 页）" : "");
+  $("#stepDesc").textContent = s.description || "";
+  $("#stepImgs").innerHTML = (s.images||[]).map(im => '<figure><img loading="lazy" src="' + fileUrl(im.path) + '" onclick="zoom(this.src)"><figcaption>' + esc(im.caption || im.file) + '</figcaption></figure>').join("")
+     || '<div class="muted">该步骤没有图像</div>';
+  let h = '<div><b>状态：</b>' + esc(s.status === "done" ? "完成" : s.status) + '</div>';
+  h += '<div><b>开始：</b>' + esc(fmtTime(s.start)) + '</div><div><b>结束：</b>' + esc(fmtTime(s.end)) + '</div>';
+  h += '<div><b>记录耗时：</b>' + (s.duration_s ?? "-") + 's' + (s.stage_seconds != null ? '　<b>阶段耗时：</b>' + s.stage_seconds + 's' : "") + '</div>';
+  h += '<div style="margin-top:6px"><b>参数</b></div>' + kvTable(s.params);
+  h += '<div style="margin-top:6px"><b>统计</b></div>' + kvTable(s.stats);
+  if((s.notes||[]).length) h += '<div style="margin-top:6px"><b>备注</b></div>' + s.notes.map(n => '<div class="muted">' + esc(n) + '</div>').join("");
+  if((s.files||[]).length) h += '<div style="margin-top:6px"><b>文件</b></div>' + s.files.map(f => '<div><a href="' + fileUrl(s.dir + "/" + f) + '" target="_blank">' + esc(f) + '</a></div>').join("");
+  if(s.error) h += '<div class="err">' + esc(s.error) + '</div>';
+  h += '<div class="muted" style="margin-top:6px">目录：jobs/' + esc(curJob) + '/' + esc(s.dir) + '/</div>';
+  $("#stepInfo").innerHTML = h;
+}
+
+// ---------------- result
+async function loadResult(){
+  const r = await fetch("/api/jobs/" + curJob + "/result");
+  if(!r.ok) return;
+  result = await r.json();
+  $("#resultCard").style.display = "";
+  const tabs = $("#pageTabs");
+  tabs.innerHTML = result.pages.length > 1 ? result.pages.map((p,i) => '<div data-i="' + i + '" class="' + (i===curPage?"on":"") + '">第 ' + (p.page+1) + ' 页</div>').join("") : "";
+  tabs.querySelectorAll("div").forEach(d => d.onclick = () => { curPage = +d.dataset.i; tabs.querySelectorAll("div").forEach((x,k)=>x.classList.toggle("on",k===curPage)); renderPage(); });
+  renderPage();
+  renderText(result.text_recognition);
+}
+
+const FLAG_CN = {main_bbox_unresolved_conflict:"存在未解决冲突", own_annotation_excluded:"自身标注被排除",
+  own_annotation_kept_overlap_use_mask:"自身标注保留但有重叠（建议用干净版/掩膜）", raster_estimate:"位图估计",
+  no_line_weight_contrast:"线宽无区分", auxiliary_sketch:"辅助示意图", raster_image_view:"嵌入位图视图"};
+function flagClass(f){ return /conflict/.test(f) ? "flag bad" : "flag"; }
+
+function renderPage(){
+  const p = result.pages[curPage];
+  if(!p) return;
+  const wrap = $("#overlayWrap");
+  const W = p.image_size_px[0], H = p.image_size_px[1];
+  const pct = (a, b) => (a / b * 100) + "%";
+  wrap.innerHTML = '<img src="' + fileUrl(p.overlay) + '" alt="叠加图">' + p.views.map(v => {
+    const b = v.bbox_px, g = v.geometry_bbox_px;
+    return '<div class="vbox" data-id="' + v.id + '" style="left:' + pct(b[0],W) + ';top:' + pct(b[1],H) + ';width:' + pct(b[2]-b[0],W) + ';height:' + pct(b[3]-b[1],H) + '"><span>V' + v.id + ' ' + esc(v.label||"") + '</span></div>'
+      + (g ? '<div class="vbox geom" data-id="' + v.id + '" style="display:none;border-style:dashed;pointer-events:none;left:' + pct(g[0],W) + ';top:' + pct(g[1],H) + ';width:' + pct(g[2]-g[0],W) + ';height:' + pct(g[3]-g[1],H) + '"></div>' : "");
+  }).join("");
+  wrap.querySelectorAll(".vbox:not(.geom)").forEach(el => {
+    el.onmouseenter = () => highlight(+el.dataset.id, false);
+    el.onmouseleave = () => highlight(hlView, false);
+    el.onclick = () => { hlView = (hlView === +el.dataset.id) ? null : +el.dataset.id; highlight(hlView, true); };
+  });
+  $("#showGeom").onchange = e => wrap.querySelectorAll(".vbox.geom").forEach(x => x.style.display = e.target.checked ? "" : "none");
+  $("#showGeom").checked = false;
+  const crops = {};
+  (((p.crops||{}).views)||[]).forEach(c => crops[c.id] = c);
+  $("#viewCount").textContent = "共 " + p.views.length + " 个";
+  $("#views").innerHTML = p.views.map(v => {
+    const c = crops[v.id] || {};
+    const flags = (v.flags||[]).map(f => '<span class="' + flagClass(f) + '" title="' + esc(f) + '">' + esc(FLAG_CN[f] || f) + '</span>').join(" ");
+    const conf = (v.conflicts||[]).map(cf => '<div class="muted">· ' + esc(cf.type) + (cf.other_view ? " (视图 V" + cf.other_view + ")" : "") + ' ' + esc(cf.desc||"") + '</div>').join("");
+    return '<div class="view" id="view-' + v.id + '" data-id="' + v.id + '">'
+      + '<h3><span>V' + v.id + '</span><span>' + esc(v.label || "（无名称）") + '</span></h3>'
+      + '<div class="crops2">'
+      + '<div class="crop"><div class="lbl">原图裁剪（按主框）</div>' + (c.plain ? '<img loading="lazy" src="' + fileUrl(c.plain) + '" onclick="zoom(this.src)">' : '<div class="muted">无</div>') + '</div>'
+      + '<div class="crop"><div class="lbl">干净版（仅本视图元素）</div>' + (c.clean ? '<img loading="lazy" src="' + fileUrl(c.clean) + '" onclick="zoom(this.src)">' : '<div class="muted">无</div>') + '</div>'
+      + '</div>'
+      + '<table class="kv" style="margin-top:6px">'
+      + '<tr><td>置信度</td><td>' + v.confidence + '</td></tr>'
+      + '<tr><td>主框 bbox_pt</td><td>' + esc(JSON.stringify(v.bbox_pt)) + '</td></tr>'
+      + '<tr><td>几何框 geometry_bbox_pt</td><td>' + esc(JSON.stringify(v.geometry_bbox_pt)) + '</td></tr>'
+      + '<tr><td>冲突</td><td>' + ((v.conflicts||[]).length ? '<span class="flag bad">' + v.conflicts.length + ' 处</span>' + conf : '<span class="badge b-done">无</span>') + '</td></tr>'
+      + '<tr><td>标记</td><td>' + (flags || '<span class="muted">无</span>') + '</td></tr>'
+      + '</table></div>';
+  }).join("");
+  document.querySelectorAll(".view").forEach(el => {
+    el.onmouseenter = () => highlight(+el.dataset.id, false);
+    el.onmouseleave = () => highlight(hlView, false);
+  });
+}
+
+function highlight(id, scroll){
+  document.querySelectorAll(".vbox").forEach(x => x.classList.toggle("hl", id != null && +x.dataset.id === id));
+  document.querySelectorAll(".view").forEach(x => x.classList.toggle("hl", id != null && +x.dataset.id === id));
+  if(scroll && id != null){ const el = document.getElementById("view-" + id); if(el) el.scrollIntoView({behavior:"smooth", block:"center"}); }
+}
+
+// ---------------- text recognition panel (extension point)
+// 约定：result.text_recognition 为文字识别阶段返回的 dict。默认识别以下结构并渲染：
+//   {error} | {pages:[{page, regions:[{type, bbox_pt, lines:[str|{text}], fields:{k:v}, rows, text}]}], artifacts:[相对任务目录的图片路径]}
+// 其他结构直接以 JSON 展示。
+const REGION_CN = {title_block:"标题栏", bom:"明细栏", parts_list:"明细栏", revision:"变更栏", revision_table:"变更栏",
+  tech_requirements:"技术要求", notes:"其他注释", parameter_table:"参数表", other:"其他",
+  gear_parameters:"齿轮参数表", registration:"登记栏", table:"其他表格", view_annotations:"视图标注"};
+function renderText(tr){
+  const el = $("#textPanel");
+  if(!tr){ el.className = "muted"; el.innerHTML = '文字识别模块尚未接入。接入后，这里会显示非绘图区文字的识别结果，相关步骤也会出现在上方的步骤时间线中。'; return; }
+  el.className = "";
+  if(tr.error){ el.innerHTML = '<div class="err">文字识别出错：' + esc(tr.error) + '</div>'; return; }
+  let h = "";
+  if(Array.isArray(tr.artifacts)) h += '<div class="imgs">' + tr.artifacts.filter(a => /\.(png|jpe?g)$/i.test(a)).map(a => '<figure><img src="' + fileUrl(a) + '" onclick="zoom(this.src)"><figcaption>' + esc(a) + '</figcaption></figure>').join("") + '</div>';
+  if(Array.isArray(tr.pages)){
+    for(const pg of tr.pages){
+      if(tr.pages.length > 1) h += '<h3>第 ' + ((pg.page ?? 0) + 1) + ' 页</h3>';
+      for(const r of (pg.regions || [])){
+        h += '<div class="view" style="margin-bottom:8px"><h3>' + esc(REGION_CN[r.type] || r.type || "区域") + '</h3>';
+        if(r.bbox_pt) h += '<div class="muted">bbox_pt ' + esc(JSON.stringify(r.bbox_pt)) + '</div>';
+        if(r.fields) h += kvTable(r.fields);
+        if(Array.isArray(r.rows)) h += '<pre style="background:#f8fafc;color:#111">' + esc(r.rows.map(x => Array.isArray(x) ? x.join(" | ") : JSON.stringify(x)).join("\n")) + '</pre>';
+        if(Array.isArray(r.lines)) h += '<div style="white-space:pre-wrap">' + r.lines.map(l => esc(typeof l === "string" ? l : (l.text ?? JSON.stringify(l)))).join("\n") + '</div>';
+        if(r.text) h += '<div style="white-space:pre-wrap">' + esc(r.text) + '</div>';
+        h += '</div>';
+      }
+    }
+  } else if(!h) {
+    h = '<pre>' + esc(JSON.stringify(tr, null, 2)) + '</pre>';
+  }
+  el.innerHTML = h;
+}
+
+// ---------------- init
+(async function(){
+  try{ const h = await (await fetch("/api/health")).json(); $("#svc").textContent = h.text_stage_available ? "文字识别阶段：已接入" : "文字识别阶段：未接入"; }catch(e){}
+  await loadHistory();
+  const jid = location.hash.slice(1);
+  if(jid) openJob(jid);
+})();
+window.addEventListener("hashchange", () => { const jid = location.hash.slice(1); if(jid && jid !== curJob) openJob(jid); });
+</script>
+</body>
+</html>
